@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>Neon Blocks – HTML5 Game</title>
+
+<!--
+  ╔══════════════════════════════════════════════════════════╗
+  ║  NEON BLOCKS  –  HTML5 Puzzle Game (Tetris-like)        ║
+  ║  Version : 1.0.0                                        ║
+  ║  Engine  : Vanilla JS + Canvas (zero dependencies)      ║
+  ║  Features: 3 skins · 3 difficulties · Leaderboard       ║
+  ║            Web Audio sounds · Mobile responsive          ║
+  ║            Tutorial overlay · AdSense ready              ║
+  ╚══════════════════════════════════════════════════════════╝
+
+  ── HOW TO CUSTOMISE ────────────────────────────────────────
+  • Change colours  → edit skin CSS variables
+  • Change gameplay → edit CFG object in JS
+  • AdSense         → uncomment <ins> tags and replace IDs
+  • Title / texts   → search "NEON BLOCKS" in HTML section
+  ────────────────────────────────────────────────────────────
+-->
+
+<!-- ░░ AdSense – replace ca-pub-XXXX and slot IDs ░░
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXXXXXX" crossorigin="anonymous"></script>
+-->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+
+<style>
+/* ═══ RESET ════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+/* ═══ CSS CUSTOM PROPERTIES  (skins) ══════════════════════ */
+:root{
+  --bg:#0a0a1a; --bg2:#12122a;
+  --accent:#00f5d4; --accent2:#f700ff;
+  --shadow:rgba(0,245,212,.35);
+  --text:#fff; --dim:rgba(255,255,255,.45);
+  --grid:rgba(255,255,255,.04);
+  --fh:'Orbitron',sans-serif; --fu:'Rajdhani',sans-serif;
+}
+body.skin-amber{
+  --bg:#1a1400; --bg2:#221a00;
+  --accent:#ffbf00; --accent2:#ff8c00;
+  --shadow:rgba(255,191,0,.35);
+  --text:#fff5d0; --dim:rgba(255,245,208,.45);
+  --grid:rgba(255,191,0,.05);
+}
+body.skin-mint{
+  --bg:#001a0a; --bg2:#00220f;
+  --accent:#98ff98; --accent2:#00fa9a;
+  --shadow:rgba(152,255,152,.35);
+  --text:#d0ffe0; --dim:rgba(208,255,224,.45);
+  --grid:rgba(152,255,152,.05);
+}
+
+/* ═══ BASE ══════════════════════════════════════════════════ */
+html,body{width:100%;height:100%;overflow:hidden;
+  background:var(--bg);color:var(--text);
+  font-family:var(--fu);touch-action:none;user-select:none}
+
+/* ═══ LAYOUT ════════════════════════════════════════════════ */
+#app{display:flex;flex-direction:column;align-items:center;height:100%;position:relative}
+
+#ad-top{
+  width:100%;max-width:728px;min-height:50px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.03);
+  border-bottom:1px solid var(--grid);
+  font-size:11px;color:var(--dim);letter-spacing:2px;
+  text-transform:uppercase;font-family:var(--fu);
+}
+#game-wrap{flex:1;display:flex;align-items:center;justify-content:center;position:relative;width:100%}
+canvas{display:block;touch-action:none}
+
+/* ═══ HUD ═══════════════════════════════════════════════════ */
+#hud{
+  position:absolute;top:12px;left:0;right:0;
+  display:flex;justify-content:space-between;align-items:flex-start;
+  padding:0 16px;pointer-events:none;z-index:10;
+}
+.hud-box{display:flex;flex-direction:column;gap:2px}
+.hud-label{font-family:var(--fu);font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--dim)}
+.hud-value{font-family:var(--fh);font-size:clamp(22px,5vw,32px);font-weight:900;color:var(--accent);line-height:1;text-shadow:0 0 20px var(--shadow)}
+#hud.hidden{display:none}
+
+#hud-level{
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);
+  font-family:var(--fh);font-size:clamp(12px,3vw,16px);font-weight:700;
+  letter-spacing:3px;color:var(--accent2);pointer-events:none;z-index:10;
+  text-shadow:0 0 12px var(--shadow);
+}
+#hud-level.hidden{display:none}
+
+/* ═══ SCREENS ═══════════════════════════════════════════════ */
+.screen{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  z-index:20;padding:24px;
+  background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);
+}
+.screen::before{
+  content:'';position:absolute;inset:0;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:40px 40px;pointer-events:none;
+}
+.screen.hidden{display:none!important}
+
+.title{
+  font-family:var(--fh);font-size:clamp(28px,8vw,56px);font-weight:900;
+  text-transform:uppercase;line-height:1;text-align:center;
+  position:relative;z-index:1;letter-spacing:-1px;
+}
+.title span{display:block;color:var(--accent);text-shadow:0 0 40px var(--shadow),0 0 80px var(--shadow)}
+.subtitle{font-family:var(--fu);font-size:clamp(12px,3vw,15px);letter-spacing:4px;text-transform:uppercase;color:var(--dim);position:relative;z-index:1;text-align:center}
+
+.btn{
+  font-family:var(--fh);font-size:clamp(13px,3.5vw,17px);font-weight:700;
+  letter-spacing:3px;text-transform:uppercase;
+  border:2px solid var(--accent);background:transparent;color:var(--accent);
+  padding:13px 36px;cursor:pointer;position:relative;z-index:1;
+  transition:all .15s ease;
+  clip-path:polygon(8px 0%,100% 0%,calc(100% - 8px) 100%,0% 100%);
+  min-width:190px;
+}
+.btn:hover,.btn:active{background:var(--accent);color:var(--bg);box-shadow:0 0 30px var(--shadow);transform:scale(1.04)}
+.btn-sm{border-color:var(--dim);color:var(--dim);font-size:clamp(11px,2.8vw,13px);padding:9px 24px;min-width:140px}
+.btn-sm:hover,.btn-sm:active{background:var(--dim);color:var(--bg);box-shadow:none}
+
+.score-wrap{text-align:center;position:relative;z-index:1}
+.score-big{font-family:var(--fh);font-size:clamp(60px,17vw,96px);font-weight:900;color:var(--accent);line-height:1;text-shadow:0 0 60px var(--shadow)}
+.score-lbl{font-size:11px;letter-spacing:4px;text-transform:uppercase;color:var(--dim);margin-top:4px}
+#new-best{font-family:var(--fh);font-size:13px;letter-spacing:3px;color:var(--accent2);display:none;position:relative;z-index:1}
+
+.lb-title{font-family:var(--fh);font-size:clamp(18px,5vw,26px);font-weight:900;letter-spacing:2px;text-align:center;position:relative;z-index:1}
+#lb-table{width:100%;max-width:320px;position:relative;z-index:1}
+.lb-row{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--grid)}
+.lb-rank{font-family:var(--fh);font-size:13px;color:var(--dim);width:26px}
+.lb-rank.g{color:#ffd700}.lb-rank.s{color:#c0c0c0}.lb-rank.b{color:#cd7f32}
+.lb-name{flex:1;font-size:15px;font-weight:600;padding-left:8px}
+.lb-score{font-family:var(--fh);font-size:16px;color:var(--accent)}
+.lb-empty{text-align:center;color:var(--dim);font-size:13px;letter-spacing:2px;padding:20px}
+
+.name-wrap{position:relative;z-index:1;display:flex;align-items:center;gap:10px}
+.name-wrap label{font-family:var(--fu);font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--dim)}
+.name-input{
+  font-family:var(--fh);font-size:14px;font-weight:700;
+  background:transparent;border:1px solid var(--dim);color:var(--text);
+  padding:7px 14px;width:140px;text-align:center;letter-spacing:1px;
+  outline:none;transition:border-color .2s;
+}
+.name-input:focus{border-color:var(--accent)}
+.name-input::placeholder{color:var(--dim);font-weight:400}
+
+.skins{display:flex;gap:12px;position:relative;z-index:1}
+.sk{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer;transition:transform .15s,border-color .15s}
+.sk:hover{transform:scale(1.15)}
+.sk.on{border-color:var(--text);transform:scale(1.15)}
+.sk.neon{background:linear-gradient(135deg,#00f5d4,#f700ff)}
+.sk.amber{background:linear-gradient(135deg,#ffbf00,#ff8c00)}
+.sk.mint{background:linear-gradient(135deg,#98ff98,#00fa9a)}
+
+.diff-wrap{display:flex;gap:8px;position:relative;z-index:1}
+.diff-btn{
+  font-family:var(--fu);font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;
+  background:transparent;border:1px solid var(--dim);color:var(--dim);
+  padding:5px 16px;cursor:pointer;transition:all .15s;
+}
+.diff-btn:hover{border-color:var(--text);color:var(--text)}
+.diff-btn.on{border-color:var(--accent);color:var(--accent);background:rgba(0,245,212,.08)}
+
+.lb-diff{font-family:var(--fu);font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);padding:2px 6px;border:1px solid var(--grid);margin-left:6px;vertical-align:middle}
+
+/* ═══ TUTORIAL OVERLAY ══════════════════════════════════════ */
+#tutorial{
+  position:absolute;inset:0;z-index:25;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.72);gap:16px;
+}
+#tutorial.hidden{display:none!important}
+.tut-hand{font-size:clamp(48px,12vw,72px);animation:tap 1s ease-in-out infinite}
+@keyframes tap{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(.85) translateY(6px)}}
+.tut-text{font-family:var(--fh);font-size:clamp(18px,5vw,26px);font-weight:900;letter-spacing:3px;color:#fff;text-align:center}
+.tut-sub{font-family:var(--fu);font-size:clamp(12px,3vw,14px);letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,.5);text-align:center;max-width:320px}
+
+/* ═══ TOUCH BUTTONS ═════════════════════════════════════════ */
+#touch-controls{
+  position:absolute;bottom:10px;left:0;right:0;
+  display:none;justify-content:center;gap:8px;
+  pointer-events:auto;z-index:15;padding:0 10px;
+}
+#touch-controls.show{display:flex}
+.tc-btn{
+  width:52px;height:52px;
+  border:2px solid var(--accent);background:rgba(0,0,0,.3);
+  color:var(--accent);font-size:18px;display:flex;align-items:center;justify-content:center;
+  border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.tc-btn:active{background:var(--accent);color:var(--bg)}
+.tc-btn.wide{width:72px}
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <div id="ad-top">
+    <!-- REPLACE WITH YOUR ADSENSE INS TAG:
+    <ins class="adsbygoogle" style="display:inline-block;width:728px;height:90px"
+         data-ad-client="ca-pub-XXXXXXXXXXXXXXXXXXXX"
+         data-ad-slot="YYYYYYYYYY"></ins>
+    <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+    -->
+    ADVERTISEMENT
+  </div>
+
+  <div id="game-wrap">
+    <canvas id="c"></canvas>
+
+    <div id="hud" class="hidden">
+      <div class="hud-box">
+        <span class="hud-label">Score</span>
+        <span class="hud-value" id="hs">0</span>
+      </div>
+      <div class="hud-box" style="text-align:right">
+        <span class="hud-label">Best</span>
+        <span class="hud-value" id="hb">0</span>
+      </div>
+    </div>
+
+    <div id="hud-level" class="hidden">LVL 1</div>
+
+    <!-- Touch controls -->
+    <div id="touch-controls">
+      <div class="tc-btn" id="tc-left">&#9664;</div>
+      <div class="tc-btn" id="tc-rot">&#8635;</div>
+      <div class="tc-btn" id="tc-right">&#9654;</div>
+      <div class="tc-btn" id="tc-down">&#9660;</div>
+      <div class="tc-btn wide" id="tc-drop">&#9604;</div>
+    </div>
+
+    <div id="tutorial" class="hidden">
+      <div class="tut-hand">&#129513;</div>
+      <div class="tut-text">CLEAR THE LINES</div>
+      <div class="tut-sub">&larr; &rarr; move &middot; &uarr; rotate &middot; &darr; soft drop<br>space = hard drop &middot; fill rows to clear</div>
+    </div>
+  </div>
+
+  <div id="s-home" class="screen">
+    <div class="title">NEON<span>BLOCKS</span></div>
+    <p class="subtitle">Stack &middot; Clear &middot; Score</p>
+    <div class="name-wrap">
+      <label>Name</label>
+      <input class="name-input" id="p-name" type="text" maxlength="12" placeholder="Player" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="diff-wrap">
+      <button class="diff-btn" data-diff="easy">Easy</button>
+      <button class="diff-btn on" data-diff="normal">Normal</button>
+      <button class="diff-btn" data-diff="hard">Hard</button>
+    </div>
+    <div class="skins">
+      <button class="sk neon on" data-skin="" title="Neon Night"></button>
+      <button class="sk amber"   data-skin="skin-amber" title="Retro Amber"></button>
+      <button class="sk mint"    data-skin="skin-mint" title="Frozen Mint"></button>
+    </div>
+    <button class="btn" id="b-play">&#9654; Play</button>
+    <button class="btn btn-sm" id="b-lb1">Leaderboard</button>
+  </div>
+
+  <div id="s-go" class="screen hidden">
+    <p class="subtitle">Game Over</p>
+    <div class="score-wrap">
+      <div class="score-big" id="go-n">0</div>
+      <div class="score-lbl">points</div>
+    </div>
+    <div id="new-best">&#9733; NEW BEST &#9733;</div>
+    <button class="btn"    id="b-restart">&#8634; Play Again</button>
+    <button class="btn btn-sm" id="b-lb2">Leaderboard</button>
+    <button class="btn btn-sm" id="b-home">Main Menu</button>
+  </div>
+
+  <div id="s-lb" class="screen hidden">
+    <div class="lb-title">Leaderboard</div>
+    <div id="lb-table"></div>
+    <button class="btn btn-sm" id="b-back">&larr; Back</button>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+// ════════════════════════════════════════════════════════════
+//  NEON BLOCKS  –  Game Logic  v1.0.0
+//  Pure Vanilla JS · No external dependencies
+// ════════════════════════════════════════════════════════════
+
+const COLS = 10, ROWS = 20;
+
+const CFG = {
+  DROP_SPEED: 700, DROP_MIN: 150, DROP_DEC: 70,
+  GHOST: true, NEXT_COUNT: 1, LB_MAX: 10,
+  LINE_SCORES: [0, 100, 300, 500, 800],
+};
+
+const DIFF = {
+  easy:   { DROP_SPEED:1000, DROP_MIN:300, DROP_DEC:50, GHOST:true,  NEXT_COUNT:2 },
+  normal: { DROP_SPEED:700,  DROP_MIN:150, DROP_DEC:70, GHOST:true,  NEXT_COUNT:1 },
+  hard:   { DROP_SPEED:400,  DROP_MIN:80,  DROP_DEC:50, GHOST:false, NEXT_COUNT:1 },
+};
+let curDiff = localStorage.getItem('nk_diff') || 'normal';
+
+function applyDifficulty() {
+  const d = DIFF[curDiff];
+  for (const k in d) CFG[k] = d[k];
+}
+applyDifficulty();
+
+function getPlayerName() {
+  const el = document.getElementById('p-name');
+  return (el.value || '').trim() || 'Player';
+}
+{ const saved = localStorage.getItem('nk_name');
+  if (saved) document.getElementById('p-name').value = saved; }
+
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+let W, H, TILE, BOARD_X, BOARD_Y, SIDE_W;
+
+function resize() {
+  const wrap = document.getElementById('game-wrap');
+  const maxW = Math.min(wrap.clientWidth, 420);
+  const maxH = wrap.clientHeight - 20;
+  TILE = Math.floor(Math.min(maxW / (COLS + 7), maxH / (ROWS + 2)));
+  TILE = Math.max(12, Math.min(TILE, 22));
+  W = canvas.width  = TILE * (COLS + 7);
+  H = canvas.height = TILE * (ROWS + 2);
+  BOARD_X = TILE;
+  BOARD_Y = TILE;
+  SIDE_W = TILE * 5;
+}
+resize();
+window.addEventListener('resize', () => { resize(); });
+
+// ── TETROMINO SHAPES ────────────────────────────────────────
+const SHAPES = [
+  { name:'I', color:'#00f5d4', cells:[[0,1],[1,1],[2,1],[3,1]] },
+  { name:'O', color:'#ffd700', cells:[[1,0],[2,0],[1,1],[2,1]] },
+  { name:'T', color:'#f700ff', cells:[[1,0],[0,1],[1,1],[2,1]] },
+  { name:'S', color:'#39ff14', cells:[[1,0],[2,0],[0,1],[1,1]] },
+  { name:'Z', color:'#ff3333', cells:[[0,0],[1,0],[1,1],[2,1]] },
+  { name:'L', color:'#ff8c00', cells:[[2,0],[0,1],[1,1],[2,1]] },
+  { name:'J', color:'#4dc9f6', cells:[[0,0],[0,1],[1,1],[2,1]] },
+];
+
+function rotateCells(cells) {
+  // Find bounding box
+  let maxX=0,maxY=0;
+  for(const c of cells){maxX=Math.max(maxX,c[0]);maxY=Math.max(maxY,c[1]);}
+  const size = Math.max(maxX, maxY) + 1;
+  return cells.map(c => [size - 1 - c[1], c[0]]);
+}
+
+// ── WEB AUDIO ───────────────────────────────────────────────
+let AC = null;
+function getAC() {
+  if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+  return AC;
+}
+
+function playSound(type) {
+  const ac = getAC();
+  if (ac.state === 'suspended') ac.resume();
+  const now = ac.currentTime;
+
+  if (type === 'drop') {
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(200, now);
+    osc.frequency.exponentialRampToValueAtTime(150, now + .03);
+    gain.gain.setValueAtTime(.12, now);
+    gain.gain.exponentialRampToValueAtTime(.001, now + .04);
+    osc.start(now); osc.stop(now + .04);
+  } else if (type === 'clear') {
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(300, now);
+    osc.frequency.exponentialRampToValueAtTime(600, now + .20);
+    gain.gain.setValueAtTime(.15, now);
+    gain.gain.exponentialRampToValueAtTime(.001, now + .22);
+    osc.start(now); osc.stop(now + .22);
+  } else if (type === 'rotate') {
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(400, now);
+    osc.frequency.exponentialRampToValueAtTime(450, now + .02);
+    gain.gain.setValueAtTime(.08, now);
+    gain.gain.exponentialRampToValueAtTime(.001, now + .03);
+    osc.start(now); osc.stop(now + .03);
+  } else if (type === 'tetris') {
+    // Chord sound for 4-line clear
+    [400,600,800].forEach(f => {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.connect(gain); gain.connect(ac.destination);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      gain.gain.setValueAtTime(.10, now);
+      gain.gain.exponentialRampToValueAtTime(.001, now + .20);
+      osc.start(now); osc.stop(now + .20);
+    });
+  } else if (type === 'die') {
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(300, now);
+    osc.frequency.exponentialRampToValueAtTime(30, now + .50);
+    gain.gain.setValueAtTime(.15, now);
+    gain.gain.exponentialRampToValueAtTime(.001, now + .55);
+    osc.start(now); osc.stop(now + .55);
+  }
+}
+
+// ── LEADERBOARD ──────────────────────────────────────────────
+function getLB() { try { return JSON.parse(localStorage.getItem('nk_lb')||'[]'); } catch { return []; } }
+function getLBFiltered() { return getLB().filter(e => (e.diff||'normal') === curDiff); }
+function getBest() { const lb=getLBFiltered(); return lb.length ? lb[0].score : 0; }
+
+function saveScore(score) {
+  let lb = getLB();
+  const name = getPlayerName();
+  localStorage.setItem('nk_name', name);
+  const d = new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short'});
+  lb.push({ name, score, date:d, diff:curDiff });
+  lb.sort((a,b) => b.score - a.score);
+  const counts = {};
+  lb = lb.filter(e => {
+    const k = e.diff||'normal';
+    counts[k] = (counts[k]||0) + 1;
+    return counts[k] <= CFG.LB_MAX;
+  });
+  localStorage.setItem('nk_lb', JSON.stringify(lb));
+  const filtered = lb.filter(e => (e.diff||'normal') === curDiff);
+  return filtered.length > 0 && filtered[0].score === score;
+}
+
+function renderLB() {
+  const lb = getLBFiltered();
+  const el = document.getElementById('lb-table');
+  if (!lb.length) { el.innerHTML = '<div class="lb-empty">No scores yet on ' + curDiff.toUpperCase() + '.<br>Be the first!</div>'; return; }
+  const m = ['g','s','b'];
+  el.innerHTML = lb.slice(0, CFG.LB_MAX).map((e,i) => `
+    <div class="lb-row">
+      <span class="lb-rank ${m[i]||''}">#${i+1}</span>
+      <span class="lb-name">${e.name}<span class="lb-diff">${(e.diff||'normal').toUpperCase()}</span></span>
+      <span class="lb-score">${e.score}</span>
+    </div>`).join('');
+}
+
+function cssVar(v) { return getComputedStyle(document.body).getPropertyValue(v).trim(); }
+
+// ── GAME STATE ───────────────────────────────────────────────
+let G = {};
+let dropTimer = null;
+let animId = null;
+let bag = [];
+
+function newBag() {
+  const a = [0,1,2,3,4,5,6];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function nextPiece() {
+  if (bag.length === 0) bag = newBag();
+  return bag.pop();
+}
+
+function createPiece(idx) {
+  const s = SHAPES[idx];
+  return {
+    cells: s.cells.map(c => [c[0], c[1]]),
+    color: s.color,
+    name: s.name,
+    x: Math.floor((COLS - 4) / 2),
+    y: 0,
+  };
+}
+
+function collides(cells, px, py, board) {
+  for (const c of cells) {
+    const nx = c[0] + px;
+    const ny = c[1] + py;
+    if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+    if (ny >= 0 && board[ny][nx]) return true;
+  }
+  return false;
+}
+
+function ghostY(piece) {
+  let gy = piece.y;
+  while (!collides(piece.cells, piece.x, gy + 1, G.board)) gy++;
+  return gy;
+}
+
+function lockPiece() {
+  const p = G.current;
+  for (const c of p.cells) {
+    const nx = c[0] + p.x;
+    const ny = c[1] + p.y;
+    if (ny >= 0 && ny < ROWS && nx >= 0 && nx < COLS) {
+      G.board[ny][nx] = p.color;
+    }
+  }
+  playSound('drop');
+
+  // Check lines
+  let cleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (G.board[r].every(c => c !== null)) {
+      G.board.splice(r, 1);
+      G.board.unshift(new Array(COLS).fill(null));
+      cleared++;
+      r++; // re-check same row
+    }
+  }
+
+  if (cleared > 0) {
+    G.lines += cleared;
+    G.score += CFG.LINE_SCORES[cleared] || (cleared * 200);
+    if (cleared === 4) playSound('tetris');
+    else playSound('clear');
+
+    // Level up every 10 lines
+    const newLevel = Math.floor(G.lines / 10) + 1;
+    if (newLevel > G.level) {
+      G.level = newLevel;
+      G.dropSpeed = Math.max(CFG.DROP_MIN, CFG.DROP_SPEED - (G.level - 1) * CFG.DROP_DEC);
+      clearInterval(dropTimer);
+      dropTimer = setInterval(dropStep, G.dropSpeed);
+      document.getElementById('hud-level').textContent = 'LVL ' + G.level;
+    }
+  }
+
+  // Next piece
+  G.current = createPiece(G.nextQueue[0]);
+  G.nextQueue.shift();
+  G.nextQueue.push(nextPiece());
+
+  // Check game over
+  if (collides(G.current.cells, G.current.x, G.current.y, G.board)) {
+    G.running = false;
+    playSound('die');
+    setTimeout(endGame, 500);
+  }
+
+  document.getElementById('hs').textContent = G.score;
+  document.getElementById('hb').textContent = Math.max(G.score, getBest());
+}
+
+function initGame() {
+  applyDifficulty();
+  resize();
+  bag = newBag();
+
+  const nextQueue = [];
+  for (let i = 0; i < Math.max(2, CFG.NEXT_COUNT); i++) nextQueue.push(nextPiece());
+
+  G = {
+    board: Array.from({length:ROWS}, () => new Array(COLS).fill(null)),
+    current: createPiece(nextPiece()),
+    nextQueue,
+    score: 0,
+    lines: 0,
+    level: 1,
+    dropSpeed: CFG.DROP_SPEED,
+    running: true,
+  };
+
+  document.getElementById('hs').textContent = '0';
+  document.getElementById('hb').textContent = getBest();
+  document.getElementById('hud-level').textContent = 'LVL 1';
+}
+
+// ── GAME LOGIC ──────────────────────────────────────────────
+function dropStep() {
+  if (!G.running) return;
+  if (!collides(G.current.cells, G.current.x, G.current.y + 1, G.board)) {
+    G.current.y++;
+  } else {
+    lockPiece();
+  }
+}
+
+function moveLeft() {
+  if (!G.running) return;
+  if (!collides(G.current.cells, G.current.x - 1, G.current.y, G.board)) {
+    G.current.x--;
+  }
+}
+
+function moveRight() {
+  if (!G.running) return;
+  if (!collides(G.current.cells, G.current.x + 1, G.current.y, G.board)) {
+    G.current.x++;
+  }
+}
+
+function rotate() {
+  if (!G.running) return;
+  const newCells = rotateCells(G.current.cells);
+  // Try rotate, then wall kick offsets
+  const kicks = [0, -1, 1, -2, 2];
+  for (const kick of kicks) {
+    if (!collides(newCells, G.current.x + kick, G.current.y, G.board)) {
+      G.current.cells = newCells;
+      G.current.x += kick;
+      playSound('rotate');
+      return;
+    }
+  }
+}
+
+function softDrop() {
+  if (!G.running) return;
+  if (!collides(G.current.cells, G.current.x, G.current.y + 1, G.board)) {
+    G.current.y++;
+    G.score += 1;
+  }
+}
+
+function hardDrop() {
+  if (!G.running) return;
+  let drops = 0;
+  while (!collides(G.current.cells, G.current.x, G.current.y + 1, G.board)) {
+    G.current.y++;
+    drops++;
+  }
+  G.score += drops * 2;
+  lockPiece();
+}
+
+// ── DRAW ─────────────────────────────────────────────────────
+function drawFrame() {
+  const bg = ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0, cssVar('--bg'));
+  bg.addColorStop(1, cssVar('--bg2'));
+  ctx.fillStyle = bg;
+  ctx.fillRect(0,0,W,H);
+
+  const accent = cssVar('--accent');
+  const accent2 = cssVar('--accent2');
+  const dim = cssVar('--dim');
+
+  // Board background
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.fillRect(BOARD_X, BOARD_Y, COLS * TILE, ROWS * TILE);
+
+  // Grid
+  ctx.strokeStyle = cssVar('--grid') || 'rgba(255,255,255,.04)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= COLS; x++) {
+    ctx.beginPath();
+    ctx.moveTo(BOARD_X + x * TILE, BOARD_Y);
+    ctx.lineTo(BOARD_X + x * TILE, BOARD_Y + ROWS * TILE);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= ROWS; y++) {
+    ctx.beginPath();
+    ctx.moveTo(BOARD_X, BOARD_Y + y * TILE);
+    ctx.lineTo(BOARD_X + COLS * TILE, BOARD_Y + y * TILE);
+    ctx.stroke();
+  }
+
+  // Board border
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 6;
+  ctx.strokeRect(BOARD_X, BOARD_Y, COLS * TILE, ROWS * TILE);
+  ctx.shadowBlur = 0;
+
+  // Locked blocks
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (G.board[r][c]) {
+        drawBlock(BOARD_X + c * TILE, BOARD_Y + r * TILE, G.board[r][c]);
+      }
+    }
+  }
+
+  if (G.running && G.current) {
+    // Ghost piece
+    if (CFG.GHOST) {
+      const gy = ghostY(G.current);
+      ctx.globalAlpha = 0.2;
+      for (const c of G.current.cells) {
+        const nx = c[0] + G.current.x;
+        const ny = c[1] + gy;
+        if (ny >= 0) {
+          drawBlock(BOARD_X + nx * TILE, BOARD_Y + ny * TILE, G.current.color);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Current piece
+    for (const c of G.current.cells) {
+      const nx = c[0] + G.current.x;
+      const ny = c[1] + G.current.y;
+      if (ny >= 0) {
+        drawBlock(BOARD_X + nx * TILE, BOARD_Y + ny * TILE, G.current.color);
+      }
+    }
+  }
+
+  // Side panel — NEXT
+  const sideX = BOARD_X + COLS * TILE + TILE;
+  ctx.font = '700 ' + Math.round(TILE * 0.6) + 'px ' + cssVar('--fh');
+  ctx.fillStyle = dim;
+  ctx.textAlign = 'left';
+  ctx.fillText('NEXT', sideX, BOARD_Y + TILE * 0.8);
+
+  for (let n = 0; n < CFG.NEXT_COUNT; n++) {
+    if (n < G.nextQueue.length) {
+      const shape = SHAPES[G.nextQueue[n]];
+      const previewY = BOARD_Y + TILE * 1.5 + n * TILE * 3.5;
+      for (const c of shape.cells) {
+        drawBlock(sideX + c[0] * TILE * 0.7, previewY + c[1] * TILE * 0.7, shape.color, TILE * 0.7);
+      }
+    }
+  }
+
+  // Lines / Level on side
+  const infoY = BOARD_Y + TILE * 10;
+  ctx.font = '600 ' + Math.round(TILE * 0.5) + 'px ' + cssVar('--fu');
+  ctx.fillStyle = dim;
+  ctx.fillText('LINES', sideX, infoY);
+  ctx.font = '900 ' + Math.round(TILE * 0.9) + 'px ' + cssVar('--fh');
+  ctx.fillStyle = accent;
+  ctx.fillText(G.lines, sideX, infoY + TILE);
+}
+
+function drawBlock(x, y, color, size) {
+  const s = size || TILE;
+  const gap = 1;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 4;
+  ctx.fillRect(x + gap, y + gap, s - gap * 2, s - gap * 2);
+  // Inner highlight
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x + gap + 1, y + gap + 1, s * 0.3, 1);
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+  ctx.restore();
+}
+
+function gameLoop() {
+  drawFrame();
+  if (G.running) animId = requestAnimationFrame(gameLoop);
+}
+
+// ── PREVIEW ─────────────────────────────────────────────────
+function drawPreview() {
+  const bg = ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0, cssVar('--bg')); bg.addColorStop(1, cssVar('--bg2'));
+  ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
+
+  const accent = cssVar('--accent');
+  const t = Date.now() * 0.001;
+
+  // Preview board outline
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 6;
+  ctx.strokeRect(BOARD_X, BOARD_Y, COLS * TILE, ROWS * TILE);
+  ctx.shadowBlur = 0;
+
+  // Some static blocks at bottom
+  const previewBlocks = [
+    [0,19,'#ff3333'],[1,19,'#ff3333'],[2,19,'#4dc9f6'],[3,19,'#ffd700'],[4,19,'#ffd700'],
+    [0,18,'#39ff14'],[1,18,'#39ff14'],[2,18,'#4dc9f6'],[3,18,'#ffd700'],[4,18,'#ffd700'],
+    [1,17,'#39ff14'],[2,17,'#4dc9f6'],[3,17,'#f700ff'],
+    [2,16,'#f700ff'],[3,16,'#f700ff'],
+  ];
+  for (const b of previewBlocks) {
+    drawBlock(BOARD_X + b[0] * TILE, BOARD_Y + b[1] * TILE, b[2]);
+  }
+
+  // Falling piece animation
+  const fallY = Math.floor((t * 3) % 16);
+  const shape = SHAPES[2]; // T-piece
+  for (const c of shape.cells) {
+    drawBlock(BOARD_X + (c[0] + 4) * TILE, BOARD_Y + (c[1] + fallY) * TILE, shape.color);
+  }
+}
+
+let previewAnim = null;
+function animatePreview() {
+  drawPreview();
+  previewAnim = requestAnimationFrame(animatePreview);
+}
+
+function endGame() {
+  clearInterval(dropTimer);
+  dropTimer = null;
+  cancelAnimationFrame(animId);
+  const score = G.score;
+  const isNew = saveScore(score);
+  document.getElementById('go-n').textContent = score;
+  document.getElementById('new-best').style.display = isNew ? 'block' : 'none';
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('hud-level').classList.add('hidden');
+  document.getElementById('touch-controls').classList.remove('show');
+  showScreen('s-go');
+}
+
+function showScreen(id) {
+  ['s-home','s-go','s-lb'].forEach(s => {
+    document.getElementById(s).classList.toggle('hidden', id === null || s !== id);
+  });
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('hud-level').classList.add('hidden');
+  document.getElementById('tutorial').classList.add('hidden');
+  document.getElementById('touch-controls').classList.remove('show');
+}
+
+let tutDone = !!localStorage.getItem('nk_tut');
+
+function dismissTutorial() {
+  tutDone = true;
+  localStorage.setItem('nk_tut','1');
+  document.getElementById('tutorial').classList.add('hidden');
+}
+
+function startGame() {
+  clearInterval(dropTimer);
+  cancelAnimationFrame(animId);
+  cancelAnimationFrame(previewAnim);
+  previewAnim = null;
+  showScreen(null);
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('hud-level').classList.remove('hidden');
+  initGame();
+
+  if (!tutDone) {
+    document.getElementById('tutorial').classList.remove('hidden');
+  }
+
+  const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  if (isMobile) document.getElementById('touch-controls').classList.add('show');
+
+  dropTimer = setInterval(dropStep, G.dropSpeed);
+  gameLoop();
+}
+
+// ── INPUT ────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (!tutDone && G.running) dismissTutorial();
+  if (e.code === 'ArrowLeft'  || e.code === 'KeyA') { e.preventDefault(); moveLeft(); }
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); moveRight(); }
+  if (e.code === 'ArrowUp'    || e.code === 'KeyW') { e.preventDefault(); rotate(); }
+  if (e.code === 'ArrowDown'  || e.code === 'KeyS') { e.preventDefault(); softDrop(); }
+  if (e.code === 'Space') { e.preventDefault(); hardDrop(); }
+});
+
+// ── TOUCH CONTROLS ──────────────────────────────────────────
+document.getElementById('tc-left').addEventListener('touchstart', e => { e.preventDefault(); if(!tutDone)dismissTutorial(); moveLeft(); });
+document.getElementById('tc-right').addEventListener('touchstart', e => { e.preventDefault(); if(!tutDone)dismissTutorial(); moveRight(); });
+document.getElementById('tc-rot').addEventListener('touchstart', e => { e.preventDefault(); if(!tutDone)dismissTutorial(); rotate(); });
+document.getElementById('tc-down').addEventListener('touchstart', e => { e.preventDefault(); if(!tutDone)dismissTutorial(); softDrop(); });
+document.getElementById('tc-drop').addEventListener('touchstart', e => { e.preventDefault(); if(!tutDone)dismissTutorial(); hardDrop(); });
+
+// Swipe support on canvas
+let swStartX=null, swStartY=null;
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (!tutDone) dismissTutorial();
+  swStartX = e.touches[0].clientX;
+  swStartY = e.touches[0].clientY;
+});
+canvas.addEventListener('touchend', e => {
+  e.preventDefault();
+  if (swStartX === null) return;
+  const dx = e.changedTouches[0].clientX - swStartX;
+  const dy = e.changedTouches[0].clientY - swStartY;
+  const absDx = Math.abs(dx), absDy = Math.abs(dy);
+  if (Math.max(absDx, absDy) < 20) { rotate(); }
+  else if (absDx > absDy) { if (dx > 0) moveRight(); else moveLeft(); }
+  else { if (dy > 0) hardDrop(); else rotate(); }
+  swStartX = null; swStartY = null;
+});
+
+// ── BUTTONS ──────────────────────────────────────────────────
+document.getElementById('b-play').addEventListener('click', startGame);
+document.getElementById('b-restart').addEventListener('click', startGame);
+document.getElementById('b-home').addEventListener('click', () => {
+  showScreen('s-home');
+  cancelAnimationFrame(previewAnim);
+  animatePreview();
+});
+
+document.getElementById('b-lb1').addEventListener('click', () => {
+  renderLB(); showScreen('s-lb');
+  document.getElementById('b-back').dataset.from = 'home';
+});
+document.getElementById('b-lb2').addEventListener('click', () => {
+  renderLB(); showScreen('s-lb');
+  document.getElementById('b-back').dataset.from = 'go';
+});
+document.getElementById('b-back').addEventListener('click', function() {
+  showScreen(this.dataset.from === 'go' ? 's-go' : 's-home');
+  if (this.dataset.from !== 'go') {
+    cancelAnimationFrame(previewAnim);
+    animatePreview();
+  }
+});
+
+document.querySelectorAll('.sk').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.body.className = btn.dataset.skin;
+    document.querySelectorAll('.sk').forEach(b => b.classList.toggle('on', b === btn));
+    resize();
+    if (previewAnim) { cancelAnimationFrame(previewAnim); animatePreview(); }
+    else drawPreview();
+  });
+});
+
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    curDiff = btn.dataset.diff;
+    localStorage.setItem('nk_diff', curDiff);
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.toggle('on', b === btn));
+    applyDifficulty();
+  });
+});
+(function(){
+  const saved = localStorage.getItem('nk_diff');
+  if (saved) {
+    curDiff = saved;
+    document.querySelectorAll('.diff-btn').forEach(b =>
+      b.classList.toggle('on', b.dataset.diff === saved)
+    );
+  }
+})();
+
+showScreen('s-home');
+requestAnimationFrame(() => { resize(); animatePreview(); });
+</script>
+</body>
+</html>
