@@ -966,6 +966,9 @@ function startGame() {
   gameLoop();
 }
 
+// ── MOBILE TAP FIX ──────────────────────────────────────────
+document.addEventListener('touchend',function(e){var b=e.target.closest('.btn,.btn-sm,.sk,.diff-btn,.music-btn');if(b){e.preventDefault();b.click();}},{passive:false});
+
 // ── INPUT ────────────────────────────────────────────────────
 document.addEventListener('keydown', e => {
   if (!tutDone && G.running) dismissTutorial();
